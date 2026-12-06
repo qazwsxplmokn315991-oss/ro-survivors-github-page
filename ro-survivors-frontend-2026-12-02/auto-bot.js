@@ -7,8 +7,11 @@
     autoClick: false,
     autoCard: false,
     autoMove: false,
+    autoEnter: false,
     customKeywords: '',
-    minimized: false
+    minimized: false,
+    posX: null,
+    posY: null
   };
 
   let cfg = { ...defaultCfg };
@@ -23,9 +26,15 @@
     } catch (_) {}
   };
 
-  // 已幫你把指定的技能／寶箱／按鈕關鍵字排在最前面
+  // 優先順序：冷卻 > 詠唱 > 尋寶 > 其他（取得/返回角色/前往野外僅於對應介面出現）
   const BASE_CLICK_KEYWORDS = [
-    '取得', '雙重詠唱', '冷卻', '範圍', '尋寶',
+    '取得', '返回角色', '前往野外',
+    '冷卻藥水', '冷卻祝福', '冷卻',
+    '雙重詠唱', '詠唱',
+    '驚奇秘藥', '尋寶藥水', '尋寶',
+    '範圍秘藥', '範圍', '撿取', '拾取',
+    '智慧神器', '貪婪神器', '力量神器',
+    '出發', '開始遠征', '進入關卡', '開始挑戰',
     '再來一局', '重新開始', '再次挑戰', '重新挑戰', '下一局',
     '開啟寶箱', '開寶箱', '打開寶箱', '開啟', '領取', '全部領取',
     '繼續', '確定', '確認',
@@ -33,68 +42,88 @@
   ];
 
   let lastClickTime = 0;
+  let walkingRight = false;
 
-  // --- Floating UI Panel ---
+  // --- Floating UI Panel (Compact + Draggable) ---
   const panel = document.createElement('div');
   panel.id = 'ro-autobot-panel';
   panel.style.cssText = [
     'position:fixed',
-    'right:14px',
-    'bottom:14px',
     'z-index:2147483647',
-    'width:256px',
-    'background:rgba(18,20,28,0.92)',
+    'background:rgba(18,20,28,0.9)',
     'color:#f1f5f9',
     'border:1px solid rgba(148,163,184,0.35)',
     'border-radius:10px',
-    'padding:10px 12px',
     'font-family:system-ui,-apple-system,"Segoe UI",sans-serif',
-    'font-size:13px',
-    'line-height:1.45',
-    'box-shadow:0 8px 24px rgba(0,0,0,0.45)',
+    'font-size:12px',
+    'line-height:1.35',
+    'box-shadow:0 6px 18px rgba(0,0,0,0.45)',
     'backdrop-filter:blur(6px)',
-    'user-select:none'
+    'user-select:none',
+    '-webkit-user-select:none'
   ].join(';');
 
   panel.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-      <strong style="font-size:13px;color:#38bdf8;">RO 掛機助手 v4</strong>
-      <button id="ro-bot-min" type="button" style="background:#334155;color:#e2e8f0;border:none;border-radius:5px;padding:2px 8px;cursor:pointer;font-size:12px;">收合</button>
+    <div id="ro-bot-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:move;touch-action:none;">
+      <strong id="ro-bot-title" style="font-size:12px;color:#38bdf8;white-space:nowrap;">掛機 v6</strong>
+      <button id="ro-bot-min" type="button" style="background:#334155;color:#e2e8f0;border:none;border-radius:5px;padding:2px 7px;cursor:pointer;font-size:11px;white-space:nowrap;">收合</button>
     </div>
-    <div id="ro-bot-body">
-      <label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;cursor:pointer;">
-        <input id="ro-bot-click" type="checkbox" />
-        <span>自動重開／開寶箱</span>
+    <div id="ro-bot-body" style="margin-top:6px;">
+      <label style="display:flex;align-items:center;gap:6px;margin-bottom:5px;cursor:pointer;">
+        <input id="ro-bot-click" type="checkbox" style="margin:0;" />
+        <span>自動結算／開寶箱</span>
       </label>
-      <label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;cursor:pointer;">
-        <input id="ro-bot-card" type="checkbox" />
-        <span>自動選升級卡片／寶箱物品</span>
+      <label style="display:flex;align-items:center;gap:6px;margin-bottom:5px;cursor:pointer;">
+        <input id="ro-bot-card" type="checkbox" style="margin:0;" />
+        <span>自動選卡／寶箱物品</span>
       </label>
-      <label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;cursor:pointer;">
-        <input id="ro-bot-move" type="checkbox" />
+      <label style="display:flex;align-items:center;gap:6px;margin-bottom:5px;cursor:pointer;">
+        <input id="ro-bot-enter" type="checkbox" style="margin:0;" />
+        <span>廣場自動找遠征隊長</span>
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;margin-bottom:6px;cursor:pointer;">
+        <input id="ro-bot-move" type="checkbox" style="margin:0;" />
         <span>自動繞圈走位 (WASD)</span>
       </label>
-      <div style="margin-bottom:8px;">
-        <div style="font-size:11px;color:#94a3b8;margin-bottom:3px;">額外優先關鍵字（逗號分隔）：</div>
-        <input id="ro-bot-kw" type="text" placeholder="例如：天使之賜福, 神聖之光" style="width:100%;box-sizing:border-box;background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:4px 6px;font-size:12px;" />
+      <div style="margin-bottom:6px;">
+        <div style="font-size:10px;color:#94a3b8;margin-bottom:2px;">額外優先關鍵字（逗號分隔）：</div>
+        <input id="ro-bot-kw" type="text" placeholder="例如：天使之賜福, 關卡名稱" style="width:100%;box-sizing:border-box;background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:5px;padding:3px 5px;font-size:11px;" />
       </div>
-      <div id="ro-bot-status" style="font-size:11px;color:#cbd5e1;background:rgba(15,23,42,0.75);padding:5px 7px;border-radius:6px;word-break:break-all;">狀態：待機中</div>
+      <div id="ro-bot-status" style="font-size:10px;color:#cbd5e1;background:rgba(15,23,42,0.75);padding:4px 6px;border-radius:5px;word-break:break-all;">狀態：待機中</div>
     </div>
   `;
+
+  const applyPosition = () => {
+    const pad = 8;
+    const maxW = Math.max(pad, window.innerWidth - panel.offsetWidth - pad);
+    const maxH = Math.max(pad, window.innerHeight - panel.offsetHeight - pad);
+    if (typeof cfg.posX === 'number' && typeof cfg.posY === 'number') {
+      const x = Math.min(Math.max(pad, cfg.posX), maxW);
+      const y = Math.min(Math.max(pad, cfg.posY), maxH);
+      panel.style.left = `${x}px`;
+      panel.style.top = `${y}px`;
+      panel.style.right = 'auto';
+      panel.style.bottom = 'auto';
+    } else {
+      panel.style.right = '10px';
+      panel.style.bottom = '10px';
+      panel.style.left = 'auto';
+      panel.style.top = 'auto';
+    }
+  };
 
   const mount = () => {
     if (document.body && !document.getElementById('ro-autobot-panel')) {
       document.body.appendChild(panel);
+      syncUI();
     }
   };
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', mount);
-  } else {
-    mount();
-  }
 
+  const elHeader = panel.querySelector('#ro-bot-header');
+  const elTitle = panel.querySelector('#ro-bot-title');
   const elClick = panel.querySelector('#ro-bot-click');
   const elCard = panel.querySelector('#ro-bot-card');
+  const elEnter = panel.querySelector('#ro-bot-enter');
   const elMove = panel.querySelector('#ro-bot-move');
   const elKw = panel.querySelector('#ro-bot-kw');
   const elStatus = panel.querySelector('#ro-bot-status');
@@ -108,24 +137,102 @@
   const syncUI = () => {
     elClick.checked = !!cfg.autoClick;
     elCard.checked = !!cfg.autoCard;
+    elEnter.checked = !!cfg.autoEnter;
     elMove.checked = !!cfg.autoMove;
     elKw.value = cfg.customKeywords || '';
-    elBody.style.display = cfg.minimized ? 'none' : 'block';
-    elMin.textContent = cfg.minimized ? '展開' : '收合';
+    if (cfg.minimized) {
+      elBody.style.display = 'none';
+      panel.style.width = 'auto';
+      panel.style.padding = '5px 8px';
+      panel.style.borderRadius = '999px';
+      elTitle.textContent = '掛機 v6';
+      elMin.textContent = '開';
+      elMin.style.padding = '1px 6px';
+    } else {
+      elBody.style.display = 'block';
+      panel.style.width = '206px';
+      panel.style.padding = '8px 10px';
+      panel.style.borderRadius = '10px';
+      elTitle.textContent = 'RO 掛機助手 v6';
+      elMin.textContent = '收合';
+      elMin.style.padding = '2px 7px';
+    }
+    requestAnimationFrame(applyPosition);
   };
-  syncUI();
 
-  elMin.addEventListener('click', () => {
-    cfg.minimized = !cfg.minimized;
-    saveCfg();
-    syncUI();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mount);
+  } else {
+    mount();
+  }
+
+  // --- Dragging (Mouse + Touch via Pointer Events) ---
+  let dragState = null;
+
+  elHeader.addEventListener('pointerdown', (e) => {
+    const rect = panel.getBoundingClientRect();
+    dragState = {
+      id: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origLeft: rect.left,
+      origTop: rect.top,
+      moved: false
+    };
+    try { elHeader.setPointerCapture(e.pointerId); } catch (_) {}
   });
+
+  elHeader.addEventListener('pointermove', (e) => {
+    if (!dragState || e.pointerId !== dragState.id) return;
+    const dx = e.clientX - dragState.startX;
+    const dy = e.clientY - dragState.startY;
+    if (!dragState.moved && Math.hypot(dx, dy) > 5) {
+      dragState.moved = true;
+    }
+    if (dragState.moved) {
+      const pad = 6;
+      const maxW = Math.max(pad, window.innerWidth - panel.offsetWidth - pad);
+      const maxH = Math.max(pad, window.innerHeight - panel.offsetHeight - pad);
+      const nx = Math.min(Math.max(pad, dragState.origLeft + dx), maxW);
+      const ny = Math.min(Math.max(pad, dragState.origTop + dy), maxH);
+      cfg.posX = nx;
+      cfg.posY = ny;
+      panel.style.left = `${nx}px`;
+      panel.style.top = `${ny}px`;
+      panel.style.right = 'auto';
+      panel.style.bottom = 'auto';
+    }
+  });
+
+  const endDrag = (e) => {
+    if (!dragState || e.pointerId !== dragState.id) return;
+    const wasMoved = dragState.moved;
+    dragState = null;
+    if (wasMoved) {
+      saveCfg();
+      e.preventDefault();
+    } else if (e.target === elMin || elMin.contains(e.target)) {
+      cfg.minimized = !cfg.minimized;
+      saveCfg();
+      syncUI();
+    }
+  };
+
+  elHeader.addEventListener('pointerup', endDrag);
+  elHeader.addEventListener('pointercancel', endDrag);
+  window.addEventListener('resize', applyPosition);
+
   elClick.addEventListener('change', () => {
     cfg.autoClick = elClick.checked;
     saveCfg();
   });
   elCard.addEventListener('change', () => {
     cfg.autoCard = elCard.checked;
+    saveCfg();
+  });
+  elEnter.addEventListener('change', () => {
+    cfg.autoEnter = elEnter.checked;
+    if (!cfg.autoEnter && walkingRight) stopWalkRight();
     saveCfg();
   });
   elMove.addEventListener('change', () => {
@@ -139,10 +246,7 @@
   });
 
   // --- Full Pointer + Mouse + Click Dispatch ---
-  const realClick = (el) => {
-    const rect = el.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
+  const realClickAt = (el, cx, cy) => {
     const common = {
       bubbles: true,
       cancelable: true,
@@ -161,6 +265,11 @@
     } catch (_) {}
     el.dispatchEvent(new MouseEvent('mouseup', { ...common, buttons: 0 }));
     el.dispatchEvent(new MouseEvent('click', { ...common, buttons: 0 }));
+  };
+
+  const realClick = (el) => {
+    const rect = el.getBoundingClientRect();
+    realClickAt(el, rect.left + rect.width / 2, rect.top + rect.height / 2);
     if (typeof el.click === 'function') el.click();
   };
 
@@ -177,6 +286,35 @@
       document.dispatchEvent(new KeyboardEvent('keyup', opts));
       window.dispatchEvent(new KeyboardEvent('keyup', opts));
     }, 60);
+  };
+
+  const KEY_MAP = {
+    w: { key: 'w', code: 'KeyW', keyCode: 87 },
+    a: { key: 'a', code: 'KeyA', keyCode: 65 },
+    s: { key: 's', code: 'KeyS', keyCode: 83 },
+    d: { key: 'd', code: 'KeyD', keyCode: 68 }
+  };
+
+  const dispatchKey = (type, k) => {
+    const info = KEY_MAP[k];
+    if (!info) return;
+    const ev = new KeyboardEvent(type, {
+      key: info.key,
+      code: info.code,
+      keyCode: info.keyCode,
+      which: info.keyCode,
+      bubbles: true,
+      cancelable: true
+    });
+    window.dispatchEvent(ev);
+    document.dispatchEvent(ev);
+  };
+
+  const stopWalkRight = () => {
+    if (walkingRight) {
+      dispatchKey('keyup', 'd');
+      walkingRight = false;
+    }
   };
 
   const isVisible = (el) => {
@@ -196,10 +334,13 @@
       .map((s) => s.trim())
       .filter(Boolean);
 
+  const isInSquare = () => {
+    const txt = document.body ? document.body.innerText : '';
+    return txt.includes('與Ms008交談') || txt.includes('與遠征隊長交談');
+  };
+
   const tryAutoClick = () => {
     const now = Date.now();
-    if (now - lastClickTime < 1200) return;
-
     const candidates = Array.from(
       document.querySelectorAll(
         'button, [role="button"], a.btn, .button, [class*="card"], [class*="choice"], [class*="option"], [class*="reward"]'
@@ -212,8 +353,50 @@
         return ra.width * ra.height - rb.width * rb.height;
       });
 
+    // 0. 廣場自動找「遠征隊長」並打開關卡選單
+    if (cfg.autoEnter) {
+      const captainBtn = candidates.find((el) => {
+        const t = (el.innerText || el.textContent || '').trim();
+        return t.includes('與遠征隊長交談');
+      });
+      if (captainBtn) {
+        stopWalkRight();
+        if (now - lastClickTime >= 1200) {
+          realClick(captainBtn);
+          pressKey(' ', 'Space', 32);
+          lastClickTime = now;
+          const t = new Date().toTimeString().slice(0, 8);
+          setStatus(`已與遠征隊長交談 (${t})`);
+        }
+        return;
+      }
+
+      const ms008Btn = candidates.find((el) => {
+        const t = (el.innerText || el.textContent || '').trim();
+        return t.includes('與Ms008交談');
+      });
+      if (ms008Btn) {
+        if (!walkingRight) {
+          dispatchKey('keydown', 'd');
+          walkingRight = true;
+          const canvas = document.querySelector('canvas');
+          if (canvas) {
+            realClickAt(canvas, window.innerWidth * 0.72, window.innerHeight * 0.55);
+          }
+          setStatus('廣場往右走找遠征隊長...');
+        }
+        return;
+      } else if (walkingRight) {
+        stopWalkRight();
+      }
+    } else if (walkingRight) {
+      stopWalkRight();
+    }
+
+    if (now - lastClickTime < 1200) return;
+
     // 1. 優先匹配自訂關鍵字與 BASE_CLICK_KEYWORDS
-    if (cfg.autoClick || cfg.autoCard) {
+    if (cfg.autoClick || cfg.autoCard || cfg.autoEnter) {
       const keywords = [...getCustomKeywords(), ...BASE_CLICK_KEYWORDS];
       for (const kw of keywords) {
         const match = candidates.find((el) => {
@@ -236,7 +419,7 @@
       }
     }
 
-    // 2. 若無指定技能匹配，改按數字鍵 1 選第一張卡（不觸發遊戲全局隨機「自動技能」）
+    // 2. 若無指定技能匹配，改按數字鍵 1 選第一張卡
     if (cfg.autoCard) {
       const bodyText = document.body ? document.body.innerText : '';
       if (bodyText.includes('選一張卡片')) {
@@ -251,14 +434,7 @@
 
   setInterval(tryAutoClick, 500);
 
-  // --- Auto-Move (8-direction WASD circle) ---
-  const KEY_MAP = {
-    w: { key: 'w', code: 'KeyW', keyCode: 87 },
-    a: { key: 'a', code: 'KeyA', keyCode: 65 },
-    s: { key: 's', code: 'KeyS', keyCode: 83 },
-    d: { key: 'd', code: 'KeyD', keyCode: 68 }
-  };
-
+  // --- Auto-Move (8-direction WASD circle, paused in Prontera Square) ---
   const DIR_STEPS = [
     ['w'],
     ['w', 'd'],
@@ -273,21 +449,6 @@
   let activeKeys = new Set();
   let stepIdx = 0;
 
-  const dispatchKey = (type, k) => {
-    const info = KEY_MAP[k];
-    if (!info) return;
-    const ev = new KeyboardEvent(type, {
-      key: info.key,
-      code: info.code,
-      keyCode: info.keyCode,
-      which: info.keyCode,
-      bubbles: true,
-      cancelable: true
-    });
-    window.dispatchEvent(ev);
-    document.dispatchEvent(ev);
-  };
-
   const releaseAllMoveKeys = () => {
     for (const k of activeKeys) {
       dispatchKey('keyup', k);
@@ -296,7 +457,7 @@
   };
 
   setInterval(() => {
-    if (!cfg.autoMove) {
+    if (!cfg.autoMove || isInSquare()) {
       if (activeKeys.size > 0) releaseAllMoveKeys();
       return;
     }
@@ -311,5 +472,8 @@
     stepIdx = (stepIdx + 1) % DIR_STEPS.length;
   }, 450);
 
-  window.addEventListener('blur', releaseAllMoveKeys);
+  window.addEventListener('blur', () => {
+    releaseAllMoveKeys();
+    stopWalkRight();
+  });
 })();
