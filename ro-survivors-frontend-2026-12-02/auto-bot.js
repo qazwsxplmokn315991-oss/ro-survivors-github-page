@@ -26,15 +26,15 @@
     } catch (_) {}
   };
 
-  // 優先順序：冷卻 > 詠唱 > 尋寶 > 其他（取得/返回角色/前往野外僅於對應介面出現）
+  // 優先順序：結算與進場（前往野外 > 出發 > 返回角色）> 取得 > 冷卻 > 詠唱 > 尋寶 > 其他
   const BASE_CLICK_KEYWORDS = [
-    '取得', '返回角色', '前往野外',
+    '前往野外', '出發', '返回角色', '取得',
     '冷卻藥水', '冷卻祝福', '冷卻',
     '雙重詠唱', '詠唱',
     '驚奇秘藥', '尋寶藥水', '尋寶',
     '範圍秘藥', '範圍', '撿取', '拾取',
     '智慧神器', '貪婪神器', '力量神器',
-    '出發', '開始遠征', '進入關卡', '開始挑戰',
+    '開始遠征', '進入關卡', '開始挑戰',
     '再來一局', '重新開始', '再次挑戰', '重新挑戰', '下一局',
     '開啟寶箱', '開寶箱', '打開寶箱', '開啟', '領取', '全部領取',
     '繼續', '確定', '確認',
@@ -65,7 +65,7 @@
 
   panel.innerHTML = `
     <div id="ro-bot-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:move;touch-action:none;">
-      <strong id="ro-bot-title" style="font-size:12px;color:#38bdf8;white-space:nowrap;">掛機 v9</strong>
+      <strong id="ro-bot-title" style="font-size:12px;color:#38bdf8;white-space:nowrap;">掛機 v10</strong>
       <button id="ro-bot-min" type="button" style="background:#334155;color:#e2e8f0;border:none;border-radius:5px;padding:2px 7px;cursor:pointer;font-size:11px;white-space:nowrap;">收合</button>
     </div>
     <div id="ro-bot-body" style="margin-top:6px;">
@@ -145,7 +145,7 @@
       panel.style.width = 'auto';
       panel.style.padding = '5px 8px';
       panel.style.borderRadius = '999px';
-      elTitle.textContent = '掛機 v9';
+      elTitle.textContent = '掛機 v10';
       elMin.textContent = '開';
       elMin.style.padding = '1px 6px';
     } else {
@@ -153,7 +153,7 @@
       panel.style.width = '206px';
       panel.style.padding = '8px 10px';
       panel.style.borderRadius = '10px';
-      elTitle.textContent = 'RO 掛機助手 v9';
+      elTitle.textContent = 'RO 掛機助手 v10';
       elMin.textContent = '收合';
       elMin.style.padding = '2px 7px';
     }
@@ -358,7 +358,32 @@
         return ra.width * ra.height - rb.width * rb.height;
       });
 
-    // 0. 廣場自動找「隊長」並打開關卡選單
+    // 1. 優先處理畫面上的彈窗按鈕（包含「前往野外」、「出發」、技能卡片、結算「返回角色」等）
+    if (now - lastClickTime >= 1200 && (cfg.autoClick || cfg.autoCard || cfg.autoEnter)) {
+      const keywords = [...getCustomKeywords(), ...BASE_CLICK_KEYWORDS];
+      for (const kw of keywords) {
+        const match = candidates.find((el) => {
+          const text = (el.innerText || el.textContent || '').trim();
+          return text && text.length <= 300 && text.includes(kw);
+        });
+        if (match) {
+          const text = (match.innerText || match.textContent || '').trim();
+          stopWalkRight();
+          realClick(match);
+          const cardNumMatch = text.match(/^([123])\b/);
+          if (cardNumMatch) {
+            const n = cardNumMatch[1];
+            pressKey(n, `Digit${n}`, 48 + Number(n));
+          }
+          lastClickTime = now;
+          const t = new Date().toTimeString().slice(0, 8);
+          setStatus(`已點擊「${text.slice(0, 15)}」(${t})`);
+          return;
+        }
+      }
+    }
+
+    // 2. 廣場自動找「隊長」並打開關卡選單（只有在沒有「出發／前往野外」視窗時才執行）
     if (cfg.autoEnter) {
       const captainBtn = candidates.find((el) => {
         const t = (el.innerText || el.textContent || '').trim();
@@ -398,34 +423,8 @@
       stopWalkRight();
     }
 
-    if (now - lastClickTime < 1200) return;
-
-    // 1. 優先匹配自訂關鍵字與 BASE_CLICK_KEYWORDS
-    if (cfg.autoClick || cfg.autoCard || cfg.autoEnter) {
-      const keywords = [...getCustomKeywords(), ...BASE_CLICK_KEYWORDS];
-      for (const kw of keywords) {
-        const match = candidates.find((el) => {
-          const text = (el.innerText || el.textContent || '').trim();
-          return text && text.length <= 300 && text.includes(kw);
-        });
-        if (match) {
-          const text = (match.innerText || match.textContent || '').trim();
-          realClick(match);
-          const cardNumMatch = text.match(/^([123])\b/);
-          if (cardNumMatch) {
-            const n = cardNumMatch[1];
-            pressKey(n, `Digit${n}`, 48 + Number(n));
-          }
-          lastClickTime = now;
-          const t = new Date().toTimeString().slice(0, 8);
-          setStatus(`已點擊「${text.slice(0, 15)}」(${t})`);
-          return;
-        }
-      }
-    }
-
-    // 2. 若無指定技能匹配，改按數字鍵 1 選第一張卡
-    if (cfg.autoCard) {
+    // 3. 若無指定技能匹配，改按數字鍵 1 選第一張卡
+    if (now - lastClickTime >= 1200 && cfg.autoCard) {
       const bodyText = document.body ? document.body.innerText : '';
       if (bodyText.includes('選一張卡片')) {
         pressKey('1', 'Digit1', 49);
