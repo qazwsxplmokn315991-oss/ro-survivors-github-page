@@ -65,7 +65,7 @@
 
   panel.innerHTML = `
     <div id="ro-bot-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:move;touch-action:none;">
-      <strong id="ro-bot-title" style="font-size:12px;color:#38bdf8;white-space:nowrap;">掛機 v7</strong>
+      <strong id="ro-bot-title" style="font-size:12px;color:#38bdf8;white-space:nowrap;">掛機 v8</strong>
       <button id="ro-bot-min" type="button" style="background:#334155;color:#e2e8f0;border:none;border-radius:5px;padding:2px 7px;cursor:pointer;font-size:11px;white-space:nowrap;">收合</button>
     </div>
     <div id="ro-bot-body" style="margin-top:6px;">
@@ -145,7 +145,7 @@
       panel.style.width = 'auto';
       panel.style.padding = '5px 8px';
       panel.style.borderRadius = '999px';
-      elTitle.textContent = '掛機 v7';
+      elTitle.textContent = '掛機 v8';
       elMin.textContent = '開';
       elMin.style.padding = '1px 6px';
     } else {
@@ -153,7 +153,7 @@
       panel.style.width = '206px';
       panel.style.padding = '8px 10px';
       panel.style.borderRadius = '10px';
-      elTitle.textContent = 'RO 掛機助手 v7';
+      elTitle.textContent = 'RO 掛機助手 v8';
       elMin.textContent = '收合';
       elMin.style.padding = '2px 7px';
     }
@@ -341,7 +341,7 @@
 
   const isInSquare = () => {
     const txt = document.body ? document.body.innerText : '';
-    return txt.includes('與Ms008交談') || txt.includes('與遠征隊長交談');
+    return txt.includes('與Ms008交談') || txt.includes('與隊長交談') || txt.includes('與遠征隊長交談');
   };
 
   const tryAutoClick = () => {
@@ -358,11 +358,11 @@
         return ra.width * ra.height - rb.width * rb.height;
       });
 
-    // 0. 廣場自動找「遠征隊長」並打開關卡選單
+    // 0. 廣場自動找「隊長」並打開關卡選單
     if (cfg.autoEnter) {
       const captainBtn = candidates.find((el) => {
         const t = (el.innerText || el.textContent || '').trim();
-        return t.includes('與遠征隊長交談');
+        return t.includes('與隊長交談') || t.includes('與遠征隊長交談');
       });
       if (captainBtn) {
         stopWalkRight();
@@ -371,7 +371,7 @@
           pressKey(' ', 'Space', 32);
           lastClickTime = now;
           const t = new Date().toTimeString().slice(0, 8);
-          setStatus(`已與遠征隊長交談 (${t})`);
+          setStatus(`已與隊長交談 (${t})`);
         }
         return;
       }
@@ -388,7 +388,7 @@
           if (canvas) {
             realClickAt(canvas, window.innerWidth * 0.72, window.innerHeight * 0.55);
           }
-          setStatus('廣場往右走找遠征隊長...');
+          setStatus('廣場往右走找隊長...');
         }
         return;
       } else if (walkingRight) {
