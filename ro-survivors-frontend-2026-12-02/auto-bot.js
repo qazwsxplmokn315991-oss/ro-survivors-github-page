@@ -65,7 +65,7 @@
 
   panel.innerHTML = `
     <div id="ro-bot-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:move;touch-action:none;">
-      <strong id="ro-bot-title" style="font-size:12px;color:#38bdf8;white-space:nowrap;">掛機 v6</strong>
+      <strong id="ro-bot-title" style="font-size:12px;color:#38bdf8;white-space:nowrap;">掛機 v7</strong>
       <button id="ro-bot-min" type="button" style="background:#334155;color:#e2e8f0;border:none;border-radius:5px;padding:2px 7px;cursor:pointer;font-size:11px;white-space:nowrap;">收合</button>
     </div>
     <div id="ro-bot-body" style="margin-top:6px;">
@@ -145,7 +145,7 @@
       panel.style.width = 'auto';
       panel.style.padding = '5px 8px';
       panel.style.borderRadius = '999px';
-      elTitle.textContent = '掛機 v6';
+      elTitle.textContent = '掛機 v7';
       elMin.textContent = '開';
       elMin.style.padding = '1px 6px';
     } else {
@@ -153,7 +153,7 @@
       panel.style.width = '206px';
       panel.style.padding = '8px 10px';
       panel.style.borderRadius = '10px';
-      elTitle.textContent = 'RO 掛機助手 v6';
+      elTitle.textContent = 'RO 掛機助手 v7';
       elMin.textContent = '收合';
       elMin.style.padding = '2px 7px';
     }
@@ -171,15 +171,19 @@
 
   elHeader.addEventListener('pointerdown', (e) => {
     const rect = panel.getBoundingClientRect();
+    const isMinBtn = e.target === elMin || elMin.contains(e.target);
     dragState = {
       id: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
       origLeft: rect.left,
       origTop: rect.top,
-      moved: false
+      moved: false,
+      isMinBtn
     };
-    try { elHeader.setPointerCapture(e.pointerId); } catch (_) {}
+    if (!isMinBtn) {
+      try { elHeader.setPointerCapture(e.pointerId); } catch (_) {}
+    }
   });
 
   elHeader.addEventListener('pointermove', (e) => {
@@ -207,11 +211,12 @@
   const endDrag = (e) => {
     if (!dragState || e.pointerId !== dragState.id) return;
     const wasMoved = dragState.moved;
+    const isMinBtn = dragState.isMinBtn;
     dragState = null;
     if (wasMoved) {
       saveCfg();
       e.preventDefault();
-    } else if (e.target === elMin || elMin.contains(e.target)) {
+    } else if (isMinBtn) {
       cfg.minimized = !cfg.minimized;
       saveCfg();
       syncUI();
